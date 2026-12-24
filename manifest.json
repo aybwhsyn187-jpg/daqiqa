@@ -1,0 +1,21 @@
+{
+  "name": "دقيقة - تنظيم يومي دقيق",
+  "short_name": "دقيقة",
+  "description": "تطبيق تنظيم يومي بالدقائق بنظام البلوكات (50/10) مع تتبع وتنبيهات.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

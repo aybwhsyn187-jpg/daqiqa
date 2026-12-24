@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>دقيقة — تنظيم يومي (50/10)</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --border: rgba(148, 163, 184, 0.18);
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; padding: 16px; }
+    .app { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+    .topbar, .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .clock { font-size: 1.35rem; font-weight: 700; color: var(--accent); direction: ltr; }
+    .tabs, .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 0.9rem; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #061322; font-weight: 700; border: none; }
+    button.active { outline: 2px solid var(--accent); }
+    .now-box {
+      background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(34,197,94,0.12));
+      border: 1px solid rgba(56,189,248,0.35);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .timer { font-size: 1.6rem; font-weight: 800; direction: ltr; }
+    .list { display: grid; gap: 10px; }
+    .task { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    .task.active-task { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .task-time { font-weight: 700; color: var(--accent); direction: ltr; }
+    .task-meta { color: var(--muted); font-size: 0.86rem; }
+    .badge { font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); }
+    .b-done { color: var(--ok); border-color: rgba(34,197,94,0.4); }
+    .b-delayed { color: var(--warn); border-color: rgba(245,158,11,0.4); }
+    .b-missed { color: var(--bad); border-color: rgba(239,68,68,0.4); }
+    .calendar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; }
+    .day-card { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div>
+        <h1 style="margin:0;font-size:1.25rem;">دقيقة — التنظيم اليومي (50/10)</h1>
+        <div class="task-meta" id="dateLabel"></div>
+      </div>
+      <div class="clock" id="liveClock">00:00:00</div>
+      <div class="tabs">
+        <button class="active" data-tab="todayTab">اليوم</button>
+        <button data-tab="weekTab">أسبوعي</button>
+        <button data-tab="monthTab">شهري</button>
+      </div>
+    </div>
+
+    <section class="panel" id="todayTab">
+      <div class="now-box">
+        <div>
+          <div class="task-meta">المهمة الحالية</div>
+          <div id="currentTaskTitle" style="font-weight:700;font-size:1.05rem;">—</div>
+          <div class="task-meta" id="currentTaskGoal"></div>
+        </div>
+        <div style="text-align:left;">
+          <div class="timer" id="countdown">00:00</div>
+          <button id="enableNotifyBtn">تفعيل التنبيهات والصوت</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button onclick="shiftSchedule(-5)">-5 د</button>
+        <button onclick="shiftSchedule(5)">+5 د</button>
+        <button onclick="shiftSchedule(10)">+10 د</button>
+        <button onclick="shiftSchedule(15)">+15 د</button>
+        <button class="primary" onclick="exportScheduleToICS(tasks)">تصدير تقويم ICS</button>
+        <button onclick="resetToday()">إعادة ضبط اليوم</button>
+      </div>
+
+      <div class="list" id="tasksList"></div>
+    </section>
+
+    <section class="panel hidden" id="weekTab">
+      <h2 style="margin:0 0 8px;font-size:1.1rem;">سجل الأسبوع</h2>
+      <div class="calendar-grid" id="weekGrid"></div>
+    </section>
+
+    <section class="panel hidden" id="monthTab">
+      <h2 style="margin:0 0 8px;font-size:1.1rem;">سجل الشهر الحالي</h2>
+      <div class="calendar-grid" id="monthGrid"></div>
+    </section>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+
+    const BASE_TASKS = [
+      { id: 'w1', title: 'استيقاظ + ماء + حركة خفيفة + فطور بروتين', start: '06:00', end: '07:00', note: 'تأخير القهوة للساعة 7:00' },
+      { id: 'b1s1', title: 'البلوك 1 — جلسة 1 (مذاكرة 50د)', start: '07:00', end: '07:50', note: 'أصعب مادة: فهم عميق أو حفظ جديد' },
+      { id: 'b1r1', title: 'راحة قصيرة (10د)', start: '07:50', end: '08:00', note: 'إراحة العين بعيداً عن الشاشة' },
+      { id: 'b1s2', title: 'البلوك 1 — جلسة 2 (مذاكرة 50د)', start: '08:00', end: '08:50', note: 'أصعب مادة: قوانين وتطبيق' },
+      { id: 'b1r2', title: 'راحة قصيرة (10د)', start: '08:50', end: '09:00', note: 'حركة خفيفة وماء' },
+      { id: 'b1s3', title: 'البلوك 1 — جلسة 3 (مذاكرة 50د)', start: '09:00', end: '09:50', note: 'تثبيت ما تم فهمه' },
+      { id: 'b1r3', title: 'راحة قصيرة (10د)', start: '09:50', end: '10:00', note: 'استعداد للاستراحة الصباحية' },
+      { id: 'sn1', title: 'استراحة صباحية + مكسرات وفاكهة', start: '10:00', end: '10:45', note: 'راحة تامة للعين والعقل' },
+      { id: 'b2s1', title: 'البلوك 2 — جلسة 1 (مذاكرة 50د)', start: '10:45', end: '11:35', note: 'المادة الثانية: تلخيص وربط مفاهيم' },
+      { id: 'b2r1', title: 'راحة قصيرة (10د)', start: '11:35', end: '11:45', note: 'راحة قصيرة' },
+      { id: 'b2s2', title: 'البلوك 2 — جلسة 2 (مذاكرة 50د)', start: '11:45', end: '12:35', note: 'حل مسائل متوسطة' },
+      { id: 'b2r2', title: 'راحة قصيرة (10د)', start: '12:35', end: '12:45', note: 'راحة قصيرة' },
+      { id: 'b2s3', title: 'البلوك 2 — جلسة 3 (مذاكرة 50د)', start: '12:45', end: '13:35', note: 'مراجعة سريعة للبلوك الثاني' },
+      { id: 'b2r3', title: 'انتقال للغداء (10د)', start: '13:35', end: '13:45', note: 'استعداد للغداء' },
+      { id: 'ln1', title: 'غداء متوازن + قيلولة قصيرة (20-30د)', start: '13:45', end: '16:00', note: 'تجنب القيلولة الطويلة' },
+      { id: 'b3s1', title: 'البلوك 3 — جلسة 1 (مذاكرة 50د)', start: '16:00', end: '16:50', note: 'مراجعة وحل اختبارات سابقة' },
+      { id: 'b3r1', title: 'راحة قصيرة (10د)', start: '16:50', end: '17:00', note: 'راحة قصيرة' },
+      { id: 'b3s2', title: 'البلوك 3 — جلسة 2 (مذاكرة 50د)', start: '17:00', end: '17:50', note: 'تقييم الأخطاء وتدوينها' },
+      { id: 'b3r2', title: 'إنهاء البلوك الثالث (10د)', start: '17:50', end: '18:00', note: 'إغلاق الكتب' },
+      { id: 'ev1', title: 'عشاء خفيف + وقت حر + تحضير الغد', start: '18:00', end: '22:00', note: 'فصل تام عن الدراسة' },
+      { id: 'sl1', title: 'استعداد للنوم (إغلاق الشاشات)', start: '22:00', end: '22:30', note: 'نوم مبكر للاستيقاظ 06:00' }
+    ];
+
+    const todayKey = () => new Date().toISOString().slice(0, 10);
+    const toMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+    const toHHMM = (mins) => {
+      const clamped = Math.max(0, Math.min(23 * 60 + 59, mins));
+      return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+    };
+
+    function loadDayState(key = todayKey()) {
+      const raw = localStorage.getItem(`daqiqa_log_${key}`);
+      return raw ? JSON.parse(raw) : { tasks: BASE_TASKS.map(t => ({ ...t, status: 'pending' })) };
+    }
+
+    let tasks = loadDayState().tasks;
+    let notifiedEndIds = new Set();
+    let soundEnabled = false;
+
+    function saveDayState() {
+      localStorage.setItem(`daqiqa_log_${todayKey()}`, JSON.stringify({ tasks }));
+      renderCalendars();
+    }
+
+    function playChime() {
+      if (!soundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.value = 0.12;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 450);
+      } catch (_) {}
+    }
+
+    function notifyTaskChange(title) {
+      playChime();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('دقيقة — انتهت الفترة', { body: `بدأت الآن: ${title}` });
+      }
+    }
+
+    document.getElementById('enableNotifyBtn').addEventListener('click', async () => {
+      soundEnabled = true;
+      if ('Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+      playChime();
+      alert('تم تفعيل الصوت والإشعارات.');
+    });
+
+    function shiftSchedule(deltaMins) {
+      tasks = tasks.map(t => ({ ...t, start: toHHMM(toMin(t.start) + deltaMins), end: toHHMM(toMin(t.end) + deltaMins) }));
+      saveDayState();
+      renderTasks();
+    }
+
+    function resetToday() {
+      tasks = BASE_TASKS.map(t => ({ ...t, status: 'pending' }));
+      notifiedEndIds.clear();
+      saveDayState();
+      renderTasks();
+    }
+
+    function setStatus(id, status) {
+      tasks = tasks.map(t => t.id === id ? { ...t, status } : t);
+      saveDayState();
+      renderTasks();
+    }
+
+    function renderTasks(activeId = null) {
+      const box = document.getElementById('tasksList');
+      const labels = { done: 'أُنجز', delayed: 'تأجل', missed: 'ما صار', pending: 'قيد الانتظار' };
+      const classes = { done: 'b-done', delayed: 'b-delayed', missed: 'b-missed', pending: '' };
+      box.innerHTML = tasks.map(t => `
+        <div class="task ${t.id === activeId ? 'active-task' : ''}">
+          <div>
+            <div class="task-time">${t.start} – ${t.end}</div>
+            <div style="font-weight:700;">${t.title}</div>
+            <div class="task-meta">${t.note}</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="badge ${classes[t.status] || ''}">${labels[t.status] || t.status}</span>
+            <button onclick="setStatus('${t.id}','done')">تم</button>
+            <button onclick="setStatus('${t.id}','delayed')">تأجل</button>
+            <button onclick="setStatus('${t.id}','missed')">ما صار</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function formatICSDateTime(dateObj, hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      const d = new Date(dateObj);
+      d.setHours(h, m, 0, 0);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+    }
+
+    function exportScheduleToICS(list, targetDate = new Date()) {
+      const stamp = formatICSDateTime(new Date(), '00:00');
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Daqiqa//PWA//AR', 'CALSCALE:GREGORIAN'];
+      list.forEach((t, i) => {
+        const s = formatICSDateTime(targetDate, t.start);
+        const e = formatICSDateTime(targetDate, t.end);
+        lines.push(
+          'BEGIN:VEVENT', `UID:daqiqa-${s}-${i}@local`, `DTSTAMP:${stamp}`, `DTSTART:${s}`, `DTEND:${e}`,
+          `SUMMARY:${t.title}`, `DESCRIPTION:${t.note || ''}`,
+          'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:بدأت: ${t.title}`, 'END:VALARM',
+          'BEGIN:VALARM', 'TRIGGER:-PT5M', 'ACTION:DISPLAY', `DESCRIPTION:باقي 5 دقائق: ${t.title}`, 'END:VALARM',
+          'END:VEVENT'
+        );
+      });
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `daqiqa-${todayKey()}.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderCalendars() {
+      const now = new Date();
+      const weekCards = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const k = d.toISOString().slice(0, 10);
+        const data = loadDayState(k);
+        const done = data.tasks.filter(x => x.status === 'done').length;
+        const missed = data.tasks.filter(x => x.status === 'missed').length;
+        weekCards.push(`<div class="day-card"><strong>${k}</strong><div class="task-meta">أُنجز: ${done} | ما صار: ${missed}</div></div>`);
+      }
+      document.getElementById('weekGrid').innerHTML = weekCards.join('');
+
+      const year = now.getFullYear(), month = now.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const cards = [];
+      for (let day = 1; day <= daysInMonth; day++) {
+        const d = new Date(year, month, day);
+        const k = d.toISOString().slice(0, 10);
+        const data = loadDayState(k);
+        const done = data.tasks.filter(x => x.status === 'done').length;
+        cards.push(`<div class="day-card"><strong>${day}</strong><div class="task-meta">${done}/${data.tasks.length}</div></div>`);
+      }
+      document.getElementById('monthGrid').innerHTML = cards.join('');
+    }
+
+    function tick() {
+      const now = new Date();
+      document.getElementById('dateLabel').textContent = now.toLocaleDateString('ar-SA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      document.getElementById('liveClock').textContent = now.toTimeString().slice(0, 8);
+
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const nowSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+      const current = tasks.find(t => nowMins >= toMin(t.start) && nowMins < toMin(t.end));
+
+      if (current) {
+        document.getElementById('currentTaskTitle').textContent = current.title;
+        document.getElementById('currentTaskGoal').textContent = `${current.start} – ${current.end} | ${current.note}`;
+        const remSecs = Math.max(0, toMin(current.end) * 60 - nowSecs);
+        document.getElementById('countdown').textContent = `${String(Math.floor(remSecs / 60)).padStart(2, '0')}:${String(remSecs % 60).padStart(2, '0')}`;
+        renderTasks(current.id);
+      } else {
+        document.getElementById('currentTaskTitle').textContent = 'خارج أوقات الجدول المحددة';
+        document.getElementById('currentTaskGoal').textContent = '';
+        document.getElementById('countdown').textContent = '00:00';
+        renderTasks(null);
+      }
+
+      tasks.forEach((t, idx) => {
+        const endSec = toMin(t.end) * 60;
+        if (nowSecs === endSec && !notifiedEndIds.has(t.id)) {
+          notifiedEndIds.add(t.id);
+          notifyTaskChange(tasks[idx + 1] ? tasks[idx + 1].title : 'نهاية الجدول اليومي');
+        }
+      });
+    }
+
+    document.querySelectorAll('.tabs button[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('section.panel').forEach(s => s.classList.add('hidden'));
+        document.getElementById(btn.dataset.tab).classList.remove('hidden');
+      });
+    });
+
+    renderCalendars();
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
